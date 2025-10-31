@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -9,7 +10,7 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { type } from 'arktype';
-import { Database } from 'bun:sqlite';
+import Database from 'better-sqlite3';
 import logger from './logger';
 import { createMcpDemoPrompt } from './prompts';
 import { join } from 'node:path';
@@ -18,9 +19,7 @@ import { join } from 'node:path';
 const insights: string[] = [];
 
 // Initialize SQLite database
-const db = new Database(join(import.meta.dirname, '../data.sqlite'), {
-  create: true,
-});
+const db = new Database(join(__dirname, '../data.sqlite'));
 
 // Create MCP Server
 const server = new Server(
@@ -250,14 +249,14 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     switch (name) {
       case 'read-query': {
         logger.info('Executing read query', { query: args.query });
-        const results = db.query(args.query).all();
+        const results = db.prepare(args.query).all();
         logger.debug('Read query results', { rows: results.length });
         return { content: [{ type: 'text', text: JSON.stringify(results) }] };
       }
 
       case 'write-query': {
         logger.info('Executing write query', { query: args.query });
-        const result = db.run(args.query);
+        const result = db.prepare(args.query).run();
         logger.debug('Write query results', { affected: result.changes });
         return {
           content: [
@@ -271,7 +270,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'create-table': {
         logger.info('Creating table', { query: args.query });
-        db.run(args.query);
+        db.prepare(args.query).run();
         logger.debug('Table created successfully');
         return {
           content: [{ type: 'text', text: 'Table created successfully' }],
@@ -281,7 +280,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       case 'list-tables': {
         logger.debug('Listing tables');
         const results = db
-          .query('SELECT name FROM sqlite_master WHERE type="table"')
+          .prepare('SELECT name FROM sqlite_master WHERE type="table"')
           .all();
         logger.debug('Tables found', { count: results.length });
         return { content: [{ type: 'text', text: JSON.stringify(results) }] };
@@ -289,7 +288,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
       case 'describe-table': {
         logger.debug('Describing table', { table: args.table_name });
-        const results = db.query(`PRAGMA table_info(${args.table_name})`).all();
+        const results = db.prepare(`PRAGMA table_info(${args.table_name})`).all();
         logger.debug('Table schema', { columns: results.length });
         return { content: [{ type: 'text', text: JSON.stringify(results) }] };
       }
